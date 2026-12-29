@@ -93,6 +93,27 @@ button { -webkit-tap-highlight-color:transparent; }
 /* boxes keep the same color while typing */
 .field input, .field input:focus { outline:none; }
 .field input:-webkit-autofill { box-shadow:0 0 0 100px #f4f5f6 inset; }
+/* new green and smaller phone boxes */
+h1, #toLogin, .logo, .box label, #forgot, #create { color:#9ee66f; }
+.logo i::after { background:#9ee66f; color:#163300; }
+.signup, .login { background:#9ee66f; color:#163300; }
+.signup svg { stroke:#163300; }
+.login.show { animation-name:limeGlow; }
+@keyframes limeGlow {
+    0%, 100% { box-shadow:0 0 6px rgba(158,230,111,.5); }
+    50% { box-shadow:0 0 18px #9ee66f; }
+}
+form, #loginScreen .field { width:100%; max-width:300px; }
+.field { max-width:300px; margin-bottom:10px; }
+.field input { height:46px; font-size:16px; }
+.box.field input { height:54px; padding-top:18px; }
+.box, .box.field input { border-radius:14px; }
+.box label { top:8px; left:18px; font-size:12px; }
+.signup, .login { max-width:300px; height:46px; font-size:16px; border-radius:12px; }
+.signup { display:block; margin:20px auto 0; }
+.signup svg { top:13px; left:20px; }
+.login { flex-shrink:0; }
+#loginForm .login { margin-top:auto; }
 </style>
 <!-- 1. LOG IN -->
 <section class="screen" id="loginScreen">
