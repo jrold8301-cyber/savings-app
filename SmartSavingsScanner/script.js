@@ -23,15 +23,17 @@ const readStore = (key, fallback) => {
     try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (error) { return fallback; }
 };
 const writeStore = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+// each account keeps its own saved data on this device
+const mine = key => key + ":" + (session ? session.userId : "none");
 let syncing = null;
 
 // Sends waiting deposits to Google Sheets, one at a time
 function syncDeposits() {
     if (!syncing) syncing = (async () => {
         let queue;
-        while ((queue = readStore("queue", [])).length) {
+        while ((queue = readStore(mine("queue"), [])).length) {
             await postToServer(queue[0]);
-            writeStore("queue", readStore("queue", []).filter(item => item.id !== queue[0].id));
+            writeStore(mine("queue"), readStore(mine("queue"), []).filter(item => item.id !== queue[0].id));
         }
     })().finally(() => { syncing = null; });
     return syncing;
@@ -41,7 +43,7 @@ async function sendRequest(data = { action: "load" }) {
     // a deposit is saved on the phone first, so it works without internet
     if (data.denomination) {
         const id = Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, "0");
-        writeStore("queue", [...readStore("queue", []),
+        writeStore(mine("queue"), [...readStore(mine("queue"), []),
             { denomination: data.denomination, quantity: 1, id, date: new Date().toISOString() }]);
         syncDeposits().catch(console.error);
         return { success: true };
@@ -57,13 +59,13 @@ async function sendRequest(data = { action: "load" }) {
     try {
         await syncDeposits();
         records = await postToServer(data);
-        writeStore("records", records);
+        writeStore(mine("records"), records);
     } catch (error) {
         console.error(error);
-        records = readStore("records", { deposits: [], monthlyArchive: [], archivedTransactions: [] });
+        records = readStore(mine("records"), { deposits: [], monthlyArchive: [], archivedTransactions: [] });
     }
     const saved = new Set(records.deposits.map(d => d.id));
-    const waiting = readStore("queue", []).filter(item => !saved.has(item.id)).map(item =>
+    const waiting = readStore(mine("queue"), []).filter(item => !saved.has(item.id)).map(item =>
         ({ id: item.id, date: item.date, time: item.date, amount: item.denomination, status: "Waiting to sync" }));
     return { ...records, deposits: [...records.deposits, ...waiting] };
 }
@@ -72,15 +74,17 @@ async function postToServer(data) {
     const response = await fetch(GOOGLE_SCRIPT_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, username: session.name, token: session.token }),
         signal: AbortSignal.timeout(30000)
     });
     const result = await response.json();
+    if (result.message === "SESSION") endSession(); // log in again
     if (!result.success) throw new Error(result.message);
     return result;
 }
 
 async function loadSavingsRecords() {
+    if (!session) return;
     try {
         const result = await sendRequest();
         allDeposits = result.deposits;
@@ -817,7 +821,26 @@ $("settingsArchive").addEventListener("click", () => {
     toggleArchive(true);
     archivePanel.scrollIntoView({ behavior: "smooth", block: "center" });
 });
-$("profileButton").addEventListener("click", () => alert("Profile is coming soon."));
+// ===== PROFILE =====
+document.body.insertAdjacentHTML("beforeend", `
+<div id="profileModal" class="reset-modal" style="display:none">
+  <div class="reset-modal-content" role="dialog" aria-modal="true" aria-label="Profile">
+    <div class="warning-label" id="profileName"></div>
+    <p class="reset-warning-text" id="profileId"></p>
+    <div class="reset-actions">
+      <button type="button" class="cancel-reset" id="profileClose">Close</button>
+      <button type="button" class="confirm-reset" id="logoutButton">Log out</button>
+    </div>
+  </div>
+</div>`);
+
+$("profileButton").addEventListener("click", () => {
+    $("profileName").textContent = session.name;
+    $("profileId").textContent = "User ID: " + session.userId;
+    $("profileModal").style.display = "flex";
+});
+$("profileClose").addEventListener("click", () => $("profileModal").style.display = "none");
+$("logoutButton").addEventListener("click", logOut);
 
 // ===== CLEAN NIGHT MODE, NIGHT HEADER VIDEO AND SWITCH LABEL =====
 document.head.insertAdjacentHTML("beforeend", `<style>
@@ -892,12 +915,12 @@ function showLoading(show) {
 
 // ===== DOWNLOAD SAVING LISTS =====
 function readDownloads() {
-    try { return JSON.parse(localStorage.getItem("downloads")) || []; } catch (error) { return []; }
+    try { return JSON.parse(localStorage.getItem(mine("downloads"))) || []; } catch (error) { return []; }
 }
 
 function writeDownloads(list) {
     try {
-        localStorage.setItem("downloads", JSON.stringify(list));
+        localStorage.setItem(mine("downloads"), JSON.stringify(list));
     } catch (error) {
         alert("Could not update the Downloads list on this device.");
     }
