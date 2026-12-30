@@ -94,6 +94,7 @@ async function loadSavingsRecords() {
         showRecentDeposits();
         showMonthlyStatistics();
         showArchiveSummary();
+        showMessages(result.messages || []);
     } catch (error) {
         console.error(error);
         alert("Could not load savings records. " + error.message);
@@ -1376,3 +1377,83 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 :root.dark .savings { background:linear-gradient(90deg, #003a3a, #007a63); border-radius:20px; padding:30px 20px 56px; text-align:center; }
 :root.dark .savings p { color:#e0f5e8; }
 </style>`);
+
+// ===== NOTIFICATIONS =====
+document.head.insertAdjacentHTML("beforeend", `<style>
+#bottomBar { gap:26px; }
+#bottomBar button { width:78px; }
+:root.dark #bottomBar button, :root.dark #bottomBar button:first-child { color:#9ee66f; }
+#notifyButton { position:relative; }
+.badge { position:absolute; top:-2px; right:18px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:#e02b2b; color:#fff; font:bold 11px/17px Arial, sans-serif; }
+.badge:empty { display:none; }
+#notifyButton.unread svg { transform-origin:50% 8%; animation:ring 2.2s ease-in-out infinite; }
+@keyframes ring { 0%, 55%, 100% { transform:rotate(0); } 62% { transform:rotate(18deg); } 70% { transform:rotate(-16deg); } 78% { transform:rotate(12deg); } 86% { transform:rotate(-8deg); } }
+.ghost { position:absolute; left:23px; top:0; width:32px; pointer-events:none; opacity:0; animation:floatUp 1.3s ease-out 3; }
+.ghost .badge { right:-6px; }
+@keyframes floatUp { 0% { opacity:0; transform:translateY(0) scale(.7); } 25% { opacity:1; } 100% { opacity:0; transform:translateY(-58px) scale(1.15); } }
+#messageList { max-height:50vh; overflow-y:auto; margin-bottom:16px; text-align:left; }
+.message-item { padding:12px 0; border-bottom:1px solid rgba(128,128,128,.3); font-size:14px; line-height:1.5; white-space:pre-line; overflow-wrap:anywhere; }
+.message-item a { color:#16834a; font-weight:bold; }
+.message-item small { display:block; opacity:.6; }
+:root.dark .message-item a { color:#9ee66f; }
+#notifyClose { width:100%; }
+@media (prefers-reduced-motion: reduce) { #notifyButton.unread svg, .ghost { animation:none; } }
+</style>`);
+
+const bellIcon = lineIcon('<path fill="currentColor" d="M12 34V21a12 12 0 0 1 24 0v13l4 4H8zM20 43h8M24 9V5"/>');
+$("profileButton").insertAdjacentHTML("afterend",
+    `<button type="button" id="notifyButton">${bellIcon}<b class="badge" id="badge"></b><span>Notification</span></button>`);
+document.body.insertAdjacentHTML("beforeend", `
+<div id="notifyModal" class="reset-modal" style="display:none">
+  <div class="reset-modal-content" role="dialog" aria-modal="true" aria-label="Notifications">
+    <div class="warning-label">Notifications</div>
+    <div id="messageList"></div>
+    <div class="reset-actions"><button type="button" class="cancel-reset" id="notifyClose">Close</button></div>
+  </div>
+</div>`);
+
+let messages = [], lastUnread = 0;
+const unread = () => {
+    const seen = new Set(readStore(mine("seen"), []));
+    return messages.filter(m => !seen.has(m.id)).length;
+};
+
+function showBadge() {
+    const count = unread();
+    $("badge").textContent = count || "";
+    $("notifyButton").classList.toggle("unread", count > 0);
+    if (count > lastUnread) {
+        // the bell floating up is only an effect for a new message
+        const ghost = document.createElement("span");
+        ghost.className = "ghost";
+        ghost.innerHTML = bellIcon + `<b class="badge">${count}</b>`;
+        $("notifyButton").append(ghost);
+        setTimeout(() => ghost.remove(), 4000);
+    }
+    lastUnread = count;
+}
+
+function showMessages(list) {
+    messages = list;
+    showBadge();
+}
+
+$("notifyButton").addEventListener("click", () => {
+    $("messageList").innerHTML = [...messages].reverse().map(m => `
+        <div class="message-item">${escapeHTML(m.text).replace(/https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/g,
+            url => `<a href="${url}" target="_blank" rel="noopener">Open my sheet</a>`)}<small>${m.date ? formatDate(m.date) : ""}</small></div>`
+    ).join("") || "<p>No messages yet.</p>";
+    $("notifyModal").style.display = "flex";
+    writeStore(mine("seen"), messages.map(m => m.id));
+    showBadge();
+});
+$("notifyClose").addEventListener("click", () => $("notifyModal").style.display = "none");
+
+// check for new messages every 30 seconds while the app is open
+async function checkMessages() {
+    if (!session || document.hidden || !navigator.onLine) return;
+    try { showMessages((await postToServer({ action: "messages" })).messages); }
+    catch (error) { console.warn(error); }
+}
+setInterval(checkMessages, 30000);
+document.addEventListener("visibilitychange", checkMessages);
