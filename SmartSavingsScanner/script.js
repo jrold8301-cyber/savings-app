@@ -388,7 +388,9 @@ confirmReset.addEventListener("click", async () => {
     confirmReset.disabled = cancelReset.disabled = true;
     confirmReset.textContent = "Resetting...";
     try {
+        const hadRecords = allDeposits.length > 0;
         await sendRequest({ action: "reset" });
+        if (hadRecords) addNotice("reset", "Successful reset:", "View your Archive.");
         await loadSavingsRecords();
     } catch (error) {
         alert("Could not confirm the reset. Please check your sheet. " + error.message);
@@ -953,6 +955,7 @@ function downloadList(list) {
 
     writeDownloads([...readDownloads(), sheet]); // oldest first, newest last
     showToast();
+    addNotice("download", "Successful download:", "View your Downloads.");
 }
 
 document.head.insertAdjacentHTML("beforeend", `<style>
@@ -1415,8 +1418,17 @@ document.body.insertAdjacentHTML("beforeend", `
 let messages = [], lastUnread = 0;
 const unread = () => {
     const seen = new Set(readStore(mine("seen"), []));
-    return messages.filter(m => !seen.has(m.id)).length;
+    return allMessages().filter(m => !seen.has(m.id)).length;
 };
+const allMessages = () => [...messages, ...readStore(mine("notices"), [])]
+    .sort((a, b) => (Date.parse(a.date) || 0) - (Date.parse(b.date) || 0));
+
+function addNotice(type, text, link) {
+    const now = new Date().toISOString();
+    writeStore(mine("notices"), [...readStore(mine("notices"), []),
+        { id: type + now, type, date: now, text, link }].slice(-20));
+    showBadge();
+}
 
 function showBadge() {
     const count = unread();
@@ -1439,12 +1451,13 @@ function showMessages(list) {
 }
 
 $("notifyButton").addEventListener("click", () => {
-    $("messageList").innerHTML = [...messages].reverse().map(m => `
+    $("messageList").innerHTML = allMessages().reverse().map(m => `
         <div class="message-item">${escapeHTML(m.text).replace(/https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/g,
-            url => `<a href="${url}" target="_blank" rel="noopener">Open my sheet</a>`)}<small>${m.date ? formatDate(m.date) : ""}</small></div>`
+            url => `<a href="${url}" target="_blank" rel="noopener">Open my sheet</a>`)}${m.link
+            ? ` <a href="#" data-view="${m.type}">${m.link}</a>` : ""}<small>${m.date ? formatDate(m.date) : ""}</small></div>`
     ).join("") || "<p>No messages yet.</p>";
     $("notifyModal").style.display = "flex";
-    writeStore(mine("seen"), messages.map(m => m.id));
+    writeStore(mine("seen"), allMessages().map(m => m.id));
     showBadge();
 });
 $("notifyClose").addEventListener("click", () => $("notifyModal").style.display = "none");
@@ -1457,3 +1470,15 @@ async function checkMessages() {
 }
 setInterval(checkMessages, 30000);
 document.addEventListener("visibilitychange", checkMessages);
+
+// tap "View your Archive" or "View your Downloads"
+$("messageList").addEventListener("click", event => {
+    const link = event.target.closest("[data-view]");
+    if (!link) return;
+    event.preventDefault();
+    $("notifyModal").style.display = "none";
+    if (link.dataset.view === "download") return showDownloads();
+    toggleArchive(true);
+    archivePanel.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+if (session) showBadge();
