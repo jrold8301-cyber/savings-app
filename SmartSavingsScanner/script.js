@@ -390,7 +390,7 @@ confirmReset.addEventListener("click", async () => {
     try {
         const hadRecords = allDeposits.length > 0;
         await sendRequest({ action: "reset" });
-        if (hadRecords) addNotice("reset", "Successful reset:", "View your Archive.");
+        if (hadRecords) addNotice("reset", "Successful reset:", "View your Archive");
         await loadSavingsRecords();
     } catch (error) {
         alert("Could not confirm the reset. Please check your sheet. " + error.message);
@@ -955,7 +955,7 @@ function downloadList(list) {
 
     writeDownloads([...readDownloads(), sheet]); // oldest first, newest last
     showToast();
-    addNotice("download", "Successful download:", "View your Downloads.");
+    addNotice("download", "Successful download:", "View your Downloads");
 }
 
 document.head.insertAdjacentHTML("beforeend", `<style>
@@ -1421,6 +1421,7 @@ const unread = () => {
     return allMessages().filter(m => !seen.has(m.id)).length;
 };
 const allMessages = () => [...messages, ...readStore(mine("notices"), [])]
+    .filter(m => !readStore(mine("cleared"), []).includes(m.id))
     .sort((a, b) => (Date.parse(a.date) || 0) - (Date.parse(b.date) || 0));
 
 function addNotice(type, text, link) {
@@ -1453,8 +1454,7 @@ function showMessages(list) {
 $("notifyButton").addEventListener("click", () => {
     $("messageList").innerHTML = allMessages().reverse().map(m => `
         <div class="message-item">${escapeHTML(m.text).replace(/https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/g,
-            url => `<a href="${url}" target="_blank" rel="noopener">Open my sheet</a>`)}${m.link
-            ? ` <a href="#" data-view="${m.type}">${m.link}</a>` : ""}<small>${m.date ? formatDate(m.date) : ""}</small></div>`
+            url => `<a href="${url}" target="_blank" rel="noopener">Open my sheet</a>`)}${m.link ? " " + m.link.replace(/\.$/, "") : ""}<small>${m.date ? formatDate(m.date) : ""}</small></div>`
     ).join("") || "<p>No messages yet.</p>";
     $("notifyModal").style.display = "flex";
     writeStore(mine("seen"), allMessages().map(m => m.id));
@@ -1471,14 +1471,36 @@ async function checkMessages() {
 setInterval(checkMessages, 30000);
 document.addEventListener("visibilitychange", checkMessages);
 
-// tap "View your Archive" or "View your Downloads"
-$("messageList").addEventListener("click", event => {
-    const link = event.target.closest("[data-view]");
-    if (!link) return;
-    event.preventDefault();
-    $("notifyModal").style.display = "none";
-    if (link.dataset.view === "download") return showDownloads();
-    toggleArchive(true);
-    archivePanel.scrollIntoView({ behavior: "smooth", block: "center" });
-});
 if (session) showBadge();
+
+// ===== X BUTTON: CLEAR THE INBOX =====
+document.head.insertAdjacentHTML("beforeend", `<style>
+.notify-title { display:flex; align-items:center; justify-content:center; gap:4px; }
+#clearInbox { transition:transform .35s; }
+#clearInbox:active { transform:rotate(180deg) scale(1.3); }
+.message-item.leaving { animation:swipeAway .4s ease-in forwards; }
+@keyframes swipeAway { to { transform:translateX(110%); opacity:0; } }
+#messageList { overflow-x:hidden; }
+@media (prefers-reduced-motion: reduce) { .message-item.leaving { animation-duration:.01s; } }
+</style>`);
+
+const notifyTitle = $("notifyModal").querySelector(".warning-label");
+notifyTitle.classList.add("notify-title");
+notifyTitle.insertAdjacentHTML("beforeend",
+    '<button type="button" class="delete-x" id="clearInbox" aria-label="Clear all notifications">×</button>');
+
+$("clearInbox").addEventListener("click", () => {
+    const ids = allMessages().map(m => m.id);
+    if (!ids.length) return;
+    const items = [...$("messageList").querySelectorAll(".message-item")];
+    items.forEach((item, i) => {
+        item.style.animationDelay = Math.min(i, 6) * 0.08 + "s";
+        item.classList.add("leaving");
+    });
+    setTimeout(() => {
+        writeStore(mine("cleared"), [...readStore(mine("cleared"), []), ...ids].slice(-200));
+        writeStore(mine("notices"), []);
+        $("messageList").innerHTML = "<p>No messages yet.</p>";
+        showBadge();
+    }, 450 + Math.min(items.length, 6) * 80);
+});
