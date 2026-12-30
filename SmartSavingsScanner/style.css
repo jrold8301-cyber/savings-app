@@ -49,7 +49,7 @@ section h2 {
 
 /* Night mode: Total Savings box background only */
 html:root.dark body section.savings {
-    background: #0b5d1e url("night-bg.jpg") center / cover no-repeat;
+    background: #0b5d1e url("night-bg.png") center / cover no-repeat;
 }
 
 html:root.dark body section.savings p,
