@@ -1506,3 +1506,66 @@ $("clearInbox").addEventListener("click", () => {
         showBadge();
     }, 450 + Math.min(items.length, 6) * 80);
 });
+
+// ===== FEEDBACK AND GREEN DRAWER ICONS =====
+document.head.insertAdjacentHTML("beforeend", `<style>
+#settingsDrawer .item > svg { color:#9ee66f; }
+#settingsDrawer #themeToggle, :root.dark #settingsDrawer #themeToggle { background:#9ee66f; box-shadow:none; }
+:root.dark #settingsDrawer #themeToggle .knob circle.base { fill:#1b1d21; }
+:root.dark #settingsDrawer #themeToggle .moon { fill:#9ee66f; }
+#feedbackModal { position:fixed; inset:0; z-index:9990; display:none; overflow-y:auto; background:#121411; font-family:"Josefin Sans", sans-serif; }
+#feedbackModal form { max-width:420px; margin:auto; padding:56px 22px 40px; }
+#feedbackModal h2 { margin:0 0 26px; text-align:center; color:#9ee66f; font:700 34px "League Spartan", sans-serif; }
+#feedbackModal label { display:block; margin:14px 0 6px 18px; color:#9ee66f; font-size:14px; }
+#feedbackModal input, #feedbackModal textarea { width:100%; padding:13px 20px; border:0; border-radius:24px; background:#f6f6f6; color:#222; font:16px "Josefin Sans", sans-serif; outline:none; }
+#feedbackModal textarea { height:140px; resize:none; border-radius:22px; }
+#feedbackModal #feedbackSubmit { display:block; width:180px; margin:30px auto 0; padding:12px; border:0; border-radius:999px; background:#9ee66f; color:#163300; font:20px "Josefin Sans", sans-serif; }
+#feedbackModal #feedbackClose { position:absolute; top:14px; right:14px; width:34px; height:34px; margin:0; padding:0; border:0; border-radius:50%; background:#2c2f2a; color:#9ee66f; font-size:22px; }
+#feedbackStatus { min-height:20px; margin-top:12px; text-align:center; color:#fff; font-size:14px; }
+</style>`);
+
+$("settingsBack").insertAdjacentHTML("beforebegin",
+    `<button type="button" class="item" id="settingsFeedback">${lineIcon('<path d="M5 8h28v22H15l-8 7v-7H5zM12 16h14M12 23h14M37 18h6v20h-3v6l-7-6H21v-4"/>')}Feedback</button>`);
+
+document.body.insertAdjacentHTML("beforeend", `
+<div id="feedbackModal" role="dialog" aria-modal="true" aria-label="Feedback form">
+  <button type="button" id="feedbackClose" aria-label="Close">×</button>
+  <form id="feedbackForm">
+    <h2>Feedback Form</h2>
+    <label for="fbName">Name:</label><input id="fbName" placeholder="Enter Name" maxlength="60" required>
+    <label for="fbEmail">Email:</label><input id="fbEmail" type="email" placeholder="Enter email" maxlength="100" required>
+    <label for="fbSubject">Subject:</label><input id="fbSubject" placeholder="Enter subject" maxlength="100" required>
+    <label for="fbMessage">Message:</label><textarea id="fbMessage" placeholder="Enter message" maxlength="2000" required></textarea>
+    <button id="feedbackSubmit">Submit</button>
+    <p id="feedbackStatus" aria-live="polite"></p>
+  </form>
+</div>`);
+
+function showFeedback(show) {
+    $("feedbackModal").style.display = show ? "block" : "none";
+    $("feedbackStatus").textContent = "";
+}
+
+$("settingsFeedback").addEventListener("click", () => {
+    showSettings(false);
+    showFeedback(true);
+});
+$("feedbackClose").addEventListener("click", () => showFeedback(false));
+
+$("feedbackForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const status = $("feedbackStatus"), button = $("feedbackSubmit");
+    if (!navigator.onLine) return status.textContent = "Connect to the internet to send feedback.";
+    button.disabled = true;
+    status.textContent = "Sending...";
+    try {
+        await postToServer({ action: "feedback", name: $("fbName").value, email: $("fbEmail").value,
+            subject: $("fbSubject").value, message: $("fbMessage").value });
+        $("feedbackForm").reset();
+        status.textContent = "Thank you! Your feedback was sent.";
+    } catch (error) {
+        status.textContent = "Not sent. " + error.message;
+    } finally {
+        button.disabled = false;
+    }
+});
