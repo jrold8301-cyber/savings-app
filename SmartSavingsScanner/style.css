@@ -47,14 +47,19 @@ section h2 {
     font-size: 20px;
 }
 
-/* TOTAL SAVINGS */
-.savings {
-    text-align: center;
-    background: #16834a;
-    color: white;
-    padding: 30px 20px;
+/* Night mode: Total Savings box background only */
+html:root.dark body section.savings {
+    background:
+        radial-gradient(circle at 5% 10%, #14b8a6 0%, transparent 40%),
+        radial-gradient(circle at 80% 30%, #35c41c 0%, transparent 45%),
+        radial-gradient(circle at 45% 80%, #8fd11f 0%, transparent 40%),
+        linear-gradient(135deg, #0e9f4f 0%, #22a816 45%, #4f7a0c 70%, #0d4f12 100%);
 }
 
+html:root.dark body section.savings p,
+html:root.dark body #totalSavings {
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
 .savings p {
     font-size: 15px;
     margin-bottom: 10px;
