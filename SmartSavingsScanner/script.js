@@ -243,6 +243,7 @@ confirmButton.addEventListener("click", async () => {
         setScanLabel("SCAN BANKNOTE");
         amountDisplay.textContent = "No banknote scanned yet.";
         showSuccess();
+        addNotice("deposit", "Successful deposit:", peso(amount) + " added to your savings");
         await loadSavingsRecords();
     } catch (error) {
         showLoading(false);
@@ -1475,7 +1476,8 @@ if (session) showBadge();
 
 // ===== X BUTTON: CLEAR THE INBOX =====
 document.head.insertAdjacentHTML("beforeend", `<style>
-.notify-title { display:flex; align-items:center; justify-content:center; gap:4px; }
+.notify-title { position:relative; padding:0 34px; }
+#clearInbox { position:absolute; right:0; top:50%; margin:-9px 0 0; }
 #clearInbox { transition:transform .35s; }
 #clearInbox:active { transform:rotate(180deg) scale(1.3); }
 .message-item.leaving { animation:swipeAway .4s ease-in forwards; }
