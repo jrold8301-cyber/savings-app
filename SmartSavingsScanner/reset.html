@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Savly: reset password</title>
+<style>body{font:16px Arial,sans-serif;background:#fff;color:#555;max-width:340px;margin:60px auto;padding:0 20px}h1{color:#76833a;text-align:center;font-size:44px;margin:0}p{text-align:center}label{display:block;margin:14px 0 6px;font-weight:bold}input,button{width:100%;box-sizing:border-box;padding:12px;font-size:16px;border:1px solid #ccc;border-radius:4px}button{margin-top:24px;background:#0077b5;color:#fff;border:0}a{display:block;text-align:right;margin-top:24px;color:#777}</style></head>
+<body><h1>Savly</h1><p>Please enter your new password.</p>
+<form id="f"><label for="a">New password</label><input id="a" type="password" minlength="6" required><label for="b">Re-type new password</label><input id="b" type="password" required><button>Confirm Password</button></form>
+<p id="m" aria-live="polite"></p><a href="./">Back to sign in</a>
+<script>
+const [name, code] = location.hash.slice(1).split("|");
+f.onsubmit = async e => {
+  e.preventDefault();
+  if (a.value !== b.value) return m.textContent = "The passwords do not match.";
+  m.textContent = "Saving...";
+  try {
+    const r = await (await fetch("https://script.google.com/macros/s/AKfycbxYfxkXzylezVxYvL3mkh9woM85N3oWyaQkkOcUAiSfo6zNEeyvZWtm5dLM04OP_VT5/exec", { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "newPassword", username: decodeURIComponent(name || ""), code, password: a.value }) })).json();
+    if (!r.success) throw new Error(r.message);
+    localStorage.removeItem("session");
+    m.textContent = "Password changed. Opening log in...";
+    setTimeout(() => location.href = "./", 1500);
+  } catch (error) { m.textContent = error.message; }
+};
+</script></body></html>

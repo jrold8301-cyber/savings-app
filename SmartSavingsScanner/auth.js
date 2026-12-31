@@ -233,7 +233,15 @@ root.querySelectorAll(".eye").forEach(eye => {
         catch (error) { message.textContent = error.message; $("loginButton").disabled = false; }
     };
 
-    $("forgot").onclick = () => $("loginMessage").textContent = "Ask the app owner to reset your password.";
+    $("forgot").onclick = async () => {
+        const name = $("userBox").style.display === "none" ? remembered : $("loginUser").value.trim();
+        if (!name) return $("loginMessage").textContent = "Enter your username first.";
+        try {
+            await fetch(GOOGLE_SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "forgot", username: name }) });
+            $("loginMessage").textContent = "Request sent. Contact the admin for your reset link.";
+        } catch (error) { $("loginMessage").textContent = "Connect to the internet first."; }
+    };
     root.querySelector(".help").onclick = () => $("loginMessage").textContent = "New here? Tap Create account.";
     $("create").onclick = () => show("signupScreen");
     $("toLogin").onclick = () => show("loginScreen");

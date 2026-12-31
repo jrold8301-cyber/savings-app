@@ -95,6 +95,7 @@ async function loadSavingsRecords() {
         showMonthlyStatistics();
         showArchiveSummary();
         showMessages(result.messages || []);
+        if (result.userId) writeStore(mine("shownId"), result.userId);
     } catch (error) {
         console.error(error);
         alert("Could not load savings records. " + error.message);
@@ -840,7 +841,7 @@ document.body.insertAdjacentHTML("beforeend", `
 
 $("profileButton").addEventListener("click", () => {
     $("profileName").textContent = session.name;
-    $("profileId").textContent = "User ID: " + session.userId;
+    $("profileId").textContent = "User ID: " + readStore(mine("shownId"), session.userId);
     $("profileModal").style.display = "flex";
 });
 $("profileClose").addEventListener("click", () => $("profileModal").style.display = "none");
@@ -1455,7 +1456,7 @@ function showMessages(list) {
 $("notifyButton").addEventListener("click", () => {
     $("messageList").innerHTML = allMessages().reverse().map(m => `
         <div class="message-item">${escapeHTML(m.text).replace(/https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/g,
-            url => `<a href="${url}" target="_blank" rel="noopener">Open my sheet</a>`)}${m.link ? " " + m.link.replace(/\.$/, "") : ""}<small>${m.date ? formatDate(m.date) : ""}</small></div>`
+            url => `<a href="${url}" target="_blank" rel="noopener">Open my sheet</a>`)}${m.reset ? ` <a href="${escapeHTML(m.reset)}" target="_blank" rel="noopener">Reset Password</a>` : ""}${m.link ? " " + m.link.replace(/\.$/, "") : ""}<small>${m.date ? formatDate(m.date) : ""}</small></div>`
     ).join("") || "<p>No messages yet.</p>";
     $("notifyModal").style.display = "flex";
     writeStore(mine("seen"), allMessages().map(m => m.id));
@@ -1568,4 +1569,14 @@ $("feedbackForm").addEventListener("submit", async event => {
     } finally {
         button.disabled = false;
     }
+});
+
+// ===== PROFILE: FORGOT PASSWORD =====
+$("profileId").insertAdjacentHTML("afterend", '<p class="reset-warning-text"><a href="#" id="profileForgot" style="color:#9ee66f">Forgot Password?</a></p>');
+$("profileForgot").addEventListener("click", async event => {
+    event.preventDefault();
+    try {
+        await postToServer({ action: "askReset" });
+        event.target.textContent = "Request sent. Watch your notifications.";
+    } catch (error) { alert("Could not send the request. " + error.message); }
 });

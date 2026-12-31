@@ -1,0 +1,66 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Savly Admin</title>
+<style>body{margin:0;font:14px Arial,sans-serif;background:#eef1f3;color:#333}nav{display:flex;align-items:center;gap:14px;background:#0099d8;color:#fff;padding:10px 18px}nav b{font-size:30px;color:#76833a;margin-right:auto}nav button{background:0;border:0;color:#fff;font-size:20px;cursor:pointer}h1{font-size:18px;font-weight:400;background:#fff;margin:0;padding:14px 20px}.box{background:#fff;margin:12px;padding:12px;overflow-x:auto}#stats{display:flex;flex-wrap:wrap}#stats div{text-align:center;padding:0 24px;border-right:1px solid #ddd}#stats strong{display:block;font-size:22px}#q{width:100%;box-sizing:border-box;padding:10px}table{width:100%;border-collapse:collapse;min-width:850px}th{color:#146087;text-align:left}th,td{padding:10px 8px;border-bottom:1px solid #eee}select{border:0;background:0;width:22px;cursor:pointer}.tag{display:inline-block;padding:4px 10px;border-radius:3px;background:#4cae4c;color:#fff;font-size:11px}.wait{background:#24384d}.pend{background:#d9432f}.msg{display:inline-block;width:190px;min-height:28px;background:#fff9c4;vertical-align:middle;font-size:12px;padding:4px}dialog{border:1px solid #ccc;border-radius:6px;max-width:92vw}td button{cursor:pointer}</style></head>
+<body><nav><button id="menu" title="Refresh">&#9776;</button><b>Savly</b><button id="set" title="Refresh now">&#9881;</button><button id="off" title="Log out">&#9211;</button></nav>
+<h1>Dash Board</h1><div class="box" id="stats"></div><div class="box"><input id="q" placeholder="Search: User, User ID, Saving"></div>
+<div class="box"><table><thead><tr><th>User ID</th><th>Date</th><th>User</th><th>Saving</th><th>Password</th><th>Status</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+<dialog id="d"><div id="dc"></div><form method="dialog"><button>Close</button></form></dialog>
+<script>
+const URL_ = "https://script.google.com/macros/s/AKfycbxYfxkXzylezVxYvL3mkh9woM85N3oWyaQkkOcUAiSfo6zNEeyvZWtm5dLM04OP_VT5/exec";
+let key = sessionStorage.getItem("adminKey") || prompt("Admin key:"), users = [], messages = [], drafts = {};
+const esc = v => String(v).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const peso = v => "₱" + v.toFixed(2), total = l => l.reduce((s, d) => s + d.amount, 0);
+const day = v => new Date(v).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+const when = v => v ? new Date(v).toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" }) : "";
+const balance = u => total(u.deposits.filter(d => d.current));
+const pick = (act, i, items) => '<select data-act="' + act + '" data-i="' + i + '" aria-label="' + act + ' options"><option value="">▼</option>' + items.map(t => "<option>" + esc(t) + "</option>").join("") + "</select>";
+async function call(body) {
+  const r = await (await fetch(URL_, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "admin", key, ...body }) })).json();
+  if (!r.success) throw new Error(r.message);
+  return r;
+}
+async function load() {
+  if (!key) return;
+  try {
+    const r = await call({ task: "list" });
+    users = r.users; messages = r.messages; sessionStorage.setItem("adminKey", key); draw();
+  } catch (e) { alert(e.message); if (/key/i.test(e.message)) { sessionStorage.clear(); key = ""; } }
+}
+function draw() {
+  const now = day(Date.now()), monday = new Date(now + "T00:00:00Z");
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+  const week = monday.toISOString().slice(0, 10), all = users.flatMap(u => u.deposits);
+  const sum = test => peso(total(all.filter(d => d.date && test(day(d.date)))));
+  stats.innerHTML = [["TOTAL", users.length], ["TODAY", sum(x => x === now)], ["THIS WEEK", sum(x => x >= week)], ["THIS MONTH", sum(x => x.slice(0, 7) === now.slice(0, 7))]].map(s => "<div>" + s[0] + "<strong>" + s[1] + "</strong></div>").join("");
+  const find = q.value.toLowerCase();
+  rows.innerHTML = users.map((u, i) => !(u.name + " " + u.id + " " + balance(u).toFixed(2)).toLowerCase().includes(find) ? "" :
+    "<tr><td>" + pick("id", i, ["REMOVE ID", "CHANGE ID NAME"]) + " #" + esc(u.id) + "</td><td>" + when(u.joined) + "</td><td>" + esc(u.name) +
+    '</td><td><button data-history="' + i + '" title="Deposit history">▼</button> ' + peso(balance(u)) +
+    "</td><td>" + pick("password", i, ["RESET PASSWORD"]) + ' <span class="tag ' + (u.waiting ? 'wait">WAITING' : '">COMPLETED') + '</span></td><td><span class="tag ' + (u.complete ? '">COMPLETED' : 'pend">PENDING') +
+    '</span></td><td><span class="msg">' + esc(drafts[u.name] || "") + "</span> " + pick("message", i, messages) + (drafts[u.name] ? ' <button data-send="' + i + '">Send</button>' : "") + "</td></tr>").join("");
+}
+function show(html) { dc.innerHTML = html; d.showModal(); }
+async function run(body) { try { const r = await call(body); await load(); return r; } catch (e) { alert(e.message); } }
+rows.onchange = async e => {
+  const { act, i } = e.target.dataset, v = e.target.value, u = users[i];
+  e.target.value = "";
+  if (act === "message") { drafts[u.name] = v; draw(); }
+  if (v === "REMOVE ID" && confirm("Permanently remove " + u.name + " and move their sheet to Trash?")) run({ task: "remove", name: u.name });
+  if (v === "CHANGE ID NAME") { const id = prompt("New ID for " + u.name, u.id); if (id) run({ task: "changeId", name: u.name, value: id }); }
+  if (v === "RESET PASSWORD" && confirm("Send a reset link to " + u.name + "?")) {
+    const r = await run({ task: "reset", name: u.name });
+    if (r) show("<p>Notification sent. If " + esc(u.name) + ' is logged out, send them this link after checking it is really them:</p><textarea rows="4" cols="34" readonly>' + esc(r.link) + "</textarea>");
+  }
+};
+rows.onclick = async e => {
+  const { history: h, send } = e.target.dataset;
+  if (send !== undefined) { const u = users[send]; if (await run({ task: "message", name: u.name, value: drafts[u.name] })) { delete drafts[u.name]; draw(); } }
+  if (h !== undefined) {
+    let running = 0;
+    show("<h3>" + esc(users[h].name) + "</h3><table style='min-width:0'><tr><th>Date and time</th><th>Amount</th><th>Total saved</th></tr>" +
+      users[h].deposits.slice().sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map(x => { running = x.current ? running + x.amount : 0; return "<tr><td>" + when(x.date) + "</td><td>" + peso(x.amount) + "</td><td>" + (x.current ? peso(running) : "Archived (reset)") + "</td></tr>"; }).join("") + "</table>");
+  }
+};
+q.oninput = draw; menu.onclick = set.onclick = load;
+off.onclick = () => { sessionStorage.clear(); location.reload(); };
+load(); setInterval(() => { if (!document.hidden && !d.open && document.activeElement.tagName !== "SELECT") load(); }, 60000);
+</script></body></html>
