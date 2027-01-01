@@ -28,9 +28,11 @@ async function load() {
 function draw() {
   const now = day(Date.now()), monday = new Date(now + "T00:00:00Z");
   monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
-  const week = monday.toISOString().slice(0, 10), all = users.flatMap(u => u.deposits);
+  const week = monday.toISOString().slice(0, 10), since = Number(localStorage.getItem("statsSince")) || 0;
+  const all = users.flatMap(u => u.deposits).filter(d => Date.parse(d.date) > since);
   const sum = test => peso(total(all.filter(d => d.date && test(day(d.date)))));
-  stats.innerHTML = [["TOTAL", users.length], ["TODAY", sum(x => x === now)], ["THIS WEEK", sum(x => x >= week)], ["THIS MONTH", sum(x => x.slice(0, 7) === now.slice(0, 7))]].map(s => "<div>" + s[0] + "<strong>" + s[1] + "</strong></div>").join("");
+  stats.innerHTML = [["TOTAL", users.length], ["TODAY", sum(x => x === now)], ["THIS WEEK", sum(x => x >= week)], ["THIS MONTH", sum(x => x.slice(0, 7) === now.slice(0, 7))]].map(s => "<div>" + s[0] + "<strong>" + s[1] + "</strong></div>").join("") +
+    '<button id="clearStats" title="Restart Today, This Week and This Month" aria-label="Restart counters" style="align-self:center;margin-left:16px;width:24px;height:24px;border:0;border-radius:50%;background:#e02b2b;color:#fff;cursor:pointer">×</button>';
   const find = q.value.toLowerCase();
   rows.innerHTML = users.map((u, i) => !(u.name + " " + u.id + " " + balance(u).toFixed(2)).toLowerCase().includes(find) ? "" :
     "<tr><td>" + pick("id", i, ["REMOVE ID", "CHANGE ID NAME"]) + " #" + esc(u.id) + "</td><td>" + when(u.joined) + "</td><td>" + esc(u.name) +
@@ -59,6 +61,11 @@ rows.onclick = async e => {
     show("<h3>" + esc(users[h].name) + "</h3><table style='min-width:0'><tr><th>Date and time</th><th>Amount</th><th>Total saved</th></tr>" +
       users[h].deposits.slice().sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map(x => { running = x.current ? running + x.amount : 0; return "<tr><td>" + when(x.date) + "</td><td>" + peso(x.amount) + "</td><td>" + (x.current ? peso(running) : "Archived (reset)") + "</td></tr>"; }).join("") + "</table>");
   }
+};
+stats.onclick = e => {
+  if (e.target.id !== "clearStats" || !confirm("Restart Today, This Week and This Month at ₱0.00? User savings are not changed.")) return;
+  localStorage.setItem("statsSince", Date.now());
+  draw();
 };
 q.oninput = draw; menu.onclick = set.onclick = load;
 off.onclick = () => { sessionStorage.clear(); location.reload(); };
